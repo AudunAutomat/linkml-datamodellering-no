@@ -24,13 +24,15 @@ print("yaml_loader load yaml file:")
 show(yaml_program)
 
 # JSON: write the data as JSON and read it back with the same generated classes
+print(" ")
 print("json_dumper write json file:")
 json_dumper.dump(yaml_program, "konferanseprogram.json")
 print("json_loader load json file:")
 show(json_loader.load("konferanseprogram.json", target_class=KonferanseprogramContainer))
 
 # RDF: write the data as Turtle and read it back with the same generated classes
-print("rdflib_loader write turtle file:")
+print(" ")
+print("rdflib_dumper write turtle file:")
 rdflib_dumper.dump(yaml_program, "konferanseprogram.ttl", schemaview=schema)
 print("rdflib_loader load turtle file:")
 show(rdflib_loader.load("konferanseprogram.ttl", target_class=KonferanseprogramContainer, schemaview=schema))

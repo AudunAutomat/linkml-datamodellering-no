@@ -5,16 +5,20 @@
 # tittel og kommando, ventar på Enter, køyrer så kommandoen.
 #
 # Køyr FRÅ REPO-ROTA:
-#   bash src/assets/scripts/demo/SEMIC-demo.sh [TITLE=<true|false>] [QUICK=<true|false>] [PREPARE=<true|false>]
+#   bash src/assets/scripts/demo/SEMIC-demo.sh [TITLE=<true|false>] [QUICK=<true|false>] [FULL=<true|false>] [ENDING=<true|false>] [PREPARE=<true|false>]
 #
 #   TITLE   — default: false. Ved "true" startar scriptet med forside, tittelslide og
 #             akt 0 (hook). Utan startar det rett på akt 1 («One source of truth»).
 #   QUICK   — default: false. Ved "true" hoppar scriptet over forside, tittel og akt 0-1
 #             (hook og visning av kjelda; går føre TITLE) og startar på akt 2. Til øving av
-#             kommandoane. Spørsmåls- og takkeslida på slutten vert alltid vist.
+#             kommandoane. Akt 8 vert alltid vist.
+#   FULL    — default: false. Ved "true" tek demoen med akt 6 (validering) og akt 7 (analyse).
+#             Utan FULL hoppar scriptet frå akt 5 rett til akt 8.
+#   ENDING  — default: false. Ved "true" vert «Questions?»- og «Thank you»-slida (med
+#             QR-kodar) viste til slutt, etter akt 8.
 #
 # Slidane (slides/*.sh, terminalgrafikk i stil med SEMIC 2026-malen): forside og tittel
-# først, hook i akt 0 (berre med TITLE=true), og «Questions?» og «Thank you» (med QR-kodar) til slutt.
+# først, hook i akt 0 (berre med TITLE=true), og «Questions?» og «Thank you» (med QR-kodar) til slutt (berre med ENDING=true).
 #   PREPARE — default: false. Ved "true" genererer scriptet FØR demoklokka
 #             startar alt portalen treng (artefakter, valideringslogg,
 #             modellanalyse) og byggjer portalen (make docs-build, ca. 1 min).
@@ -41,6 +45,8 @@ DOMAIN="oreg"
 NAME="konferanseprogram"
 TITLE_SLIDES="false"   # TITLE=<true|false>; eige namn så han ikkje kolliderer med TITLE i slides/*.sh
 QUICK="false"
+FULL="false"
+ENDING="false"
 PREPARE="false"
 for arg in "$@"; do
     case "$arg" in
@@ -56,6 +62,18 @@ for arg in "$@"; do
                 echo "Feil: QUICK må vere 'true' eller 'false' (fekk '$QUICK')." >&2; exit 1 ;;
             esac
             ;;
+        FULL=*)
+            FULL="${arg#FULL=}"
+            case "$FULL" in true|false) ;; *)
+                echo "Feil: FULL må vere 'true' eller 'false' (fekk '$FULL')." >&2; exit 1 ;;
+            esac
+            ;;
+        ENDING=*)
+            ENDING="${arg#ENDING=}"
+            case "$ENDING" in true|false) ;; *)
+                echo "Feil: ENDING må vere 'true' eller 'false' (fekk '$ENDING')." >&2; exit 1 ;;
+            esac
+            ;;
         PREPARE=*)
             PREPARE="${arg#PREPARE=}"
             case "$PREPARE" in true|false) ;; *)
@@ -64,7 +82,7 @@ for arg in "$@"; do
             ;;
         *)
             echo "Feil: ukjent argument '$arg'." >&2
-            echo "Bruk: bash $0 [TITLE=<true|false>] [QUICK=<true|false>] [PREPARE=<true|false>]" >&2
+            echo "Bruk: bash $0 [TITLE=<true|false>] [QUICK=<true|false>] [FULL=<true|false>] [ENDING=<true|false>] [PREPARE=<true|false>]" >&2
             exit 1
             ;;
     esac
@@ -508,7 +526,7 @@ run_similar_all()    { make analyse-similar-classes-all NAME="$NAME" | pretty_md
 # Demoen
 # ===========================================================================
 
-echo "${CLR_DBG}SCHEMA=${SCHEMA}  TITLE=${TITLE_SLIDES}  QUICK=${QUICK}  PREPARE=${PREPARE}${CLR_RST}"
+echo "${CLR_DBG}SCHEMA=${SCHEMA}  TITLE=${TITLE_SLIDES}  QUICK=${QUICK}  FULL=${FULL}  ENDING=${ENDING}  PREPARE=${PREPARE}${CLR_RST}"
 
 if [ "$QUICK" != "true" ]; then
     if [ "$TITLE_SLIDES" = "true" ]; then
@@ -569,35 +587,37 @@ ensure_portal
 echo "${CLR_OK}Switch to the browser tab:${CLR_RST} ${PORTAL_URL}"
 prompt_enter "Press Enter when back from the portal … "
 
-# ---- Akt 6: validering ----
-act "6. Validation"
-step "Structural lint" "$(disp "make lint" "SCHEMA=$SCHEMA")" make lint SCHEMA="$SCHEMA"
-step "Policy bronze (generic LinkML baseline)" \
-    "$(disp "make mcp-linkml-valider-modell" "SCHEMA=$SCHEMA POLICY=bronze")" run_validate_bronze
-step "Policy basis-no (Norwegian public-sector requirements)" \
-    "$(disp "make mcp-linkml-valider-modell" "SCHEMA=$SCHEMA POLICY=basis-no")" run_validate_basis_no
-echo ""
-echo "${CLR_DBG}Fix the two findings in the source file:${CLR_RST}"
-edit_and_diff fix_findings
-step "revalidate basis-no" \
-    "$(disp "make mcp-linkml-valider-modell" "SCHEMA=$SCHEMA POLICY=basis-no")" run_validate_basis_no
-step "Instance data against the model" \
-    "$(disp "make validate-instance" "SCHEMA=$SCHEMA INSTANCE=$MODEL_DIR/examples/$NAME-eksempel.yaml")" \
-    make -s validate-instance SCHEMA="$SCHEMA" INSTANCE="$MODEL_DIR/examples/$NAME-eksempel.yaml"
+if [ "$FULL" = "true" ]; then
+    # ---- Akt 6: validering ----
+    act "6. Validation"
+    step "Structural lint" "$(disp "make lint" "SCHEMA=$SCHEMA")" make lint SCHEMA="$SCHEMA"
+    step "Policy bronze (generic LinkML baseline)" \
+        "$(disp "make mcp-linkml-valider-modell" "SCHEMA=$SCHEMA POLICY=bronze")" run_validate_bronze
+    step "Policy basis-no (Norwegian public-sector requirements)" \
+        "$(disp "make mcp-linkml-valider-modell" "SCHEMA=$SCHEMA POLICY=basis-no")" run_validate_basis_no
+    echo ""
+    echo "${CLR_DBG}Fix the two findings in the source file:${CLR_RST}"
+    edit_and_diff fix_findings
+    step "revalidate basis-no" \
+        "$(disp "make mcp-linkml-valider-modell" "SCHEMA=$SCHEMA POLICY=basis-no")" run_validate_basis_no
+    step "Instance data against the model" \
+        "$(disp "make validate-instance" "SCHEMA=$SCHEMA INSTANCE=$MODEL_DIR/examples/$NAME-eksempel.yaml")" \
+        make -s validate-instance SCHEMA="$SCHEMA" INSTANCE="$MODEL_DIR/examples/$NAME-eksempel.yaml"
 
-# ---- Akt 7: analysejobbane ----
-act "7. Analysis"
-step "Unused slots" "$(disp "make analyse-unused-slots" "SCHEMA=$SCHEMA")" run_unused_slots
-step "Isolated classes" "$(disp "make analyse-isolated-classes" "SCHEMA=$SCHEMA")" run_isolated
-step "Classes unreachable from the root" "$(disp "make analyse-unreachable-classes" "SCHEMA=$SCHEMA")" run_unreachable
-step "Has somebody already defined this? (whole repository)" \
-    "$(disp "make analyse-similar-classes-all" "NAME=${NAME}")" run_similar_all
+    # ---- Akt 7: analysejobbane ----
+    act "7. Analysis"
+    step "Unused slots" "$(disp "make analyse-unused-slots" "SCHEMA=$SCHEMA")" run_unused_slots
+    step "Isolated classes" "$(disp "make analyse-isolated-classes" "SCHEMA=$SCHEMA")" run_isolated
+    step "Classes unreachable from the root" "$(disp "make analyse-unreachable-classes" "SCHEMA=$SCHEMA")" run_unreachable
+    step "Has somebody already defined this? (whole repository)" \
+        "$(disp "make analyse-similar-classes-all" "NAME=${NAME}")" run_similar_all
+fi
 
 # ---- Akt 8: avslutning ----
 act "8. Take-aways"
 echo ""
 echo "  1. One source, N artifacts that are generated, never hand-edited."
-echo "  2. Validators check the model and the data."
+echo "  2. Validators check the model and the data for compliance to regulations and standards."
 echo "  3. Analysis and the portal give you overview of the current model-state."
 echo ""
 if have_fun; then
@@ -607,10 +627,12 @@ echo ""
 prompt_enter
 
 # ---- Spørsmål og takk (slide 8 og 10 i SEMIC-malen) ----
-show_slide semic-questions
-prompt_enter
-show_slide semic-thanks
-prompt_enter
+if [ "$ENDING" = "true" ]; then
+    show_slide semic-questions
+    prompt_enter
+    show_slide semic-thanks
+    prompt_enter
+fi
 
 # ---------------------------------------------------------------------------
 # Opprydding
